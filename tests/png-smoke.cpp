@@ -19,8 +19,6 @@
 #include <QtEndian>
 #include <QtMinMax>
 
-#include <cmath>
-
 namespace {
 QByteArray imageData(const QByteArray &png) {
   QByteArray data;
@@ -118,19 +116,15 @@ bool runPngSmoke(QString &error) {
       error = QStringLiteral("Logical size metadata changed PNG pixels, scale, or fast compression");
       return false;
     }
-    setPngCaptureDensity(source, logical);
+    setPngCaptureDensity(source, 2.0);
     QByteArray dense;
     QBuffer denseBuffer(&dense);
     denseBuffer.open(QIODevice::WriteOnly);
     const bool denseOk = writePng(source, denseBuffer);
     const QImage decodedDense = QImage::fromData(dense, "PNG");
-    const int expectedDpmX = static_cast<int>(
-        std::lround((72.0 / 0.0254) * (double(size.width()) / double(logical.width()))));
-    const int expectedDpmY = static_cast<int>(
-        std::lround((72.0 / 0.0254) * (double(size.height()) / double(logical.height()))));
     if (!denseOk || !roundTrip(source, error) ||
-        decodedDense.dotsPerMeterX() != expectedDpmX ||
-        decodedDense.dotsPerMeterY() != expectedDpmY ||
+        decodedDense.dotsPerMeterX() != 5669 ||
+        decodedDense.dotsPerMeterY() != 5669 ||
         imageData(ordinary) != imageData(dense)) {
       error = QStringLiteral("Capture density metadata changed PNG pixels or pHYs resolution");
       return false;
@@ -301,6 +295,15 @@ bool runPngLogicalSizeBoundsSmoke(QString &error) {
                       QStringLiteral("Fresh %1x capture").arg(scale)))
       return false;
   }
+
+  // One extra native row rounds to a whole logical row at 2x.
+  CaptureData odd;
+  odd.monitor.scale = 2;
+  odd.previewSize = {300, 501};
+  odd.source = QImage(600, 1001, QImage::Format_ARGB32_Premultiplied);
+  odd.source.fill(Qt::white);
+  if (!checkDensity(odd, {}, 5669, QStringLiteral("Odd-height capture")))
+    return false;
 
   // Opening a 300 DPI PNG without an Omasnap logical size tag and saving it
   // back out (both unedited and edited, including canvas-growing annotations)

@@ -57,19 +57,16 @@ void setPngLogicalSize(QImage &image, const QSize &size) {
     image.setText(kLogicalSizeKey, text);
 }
 
-void setPngCaptureDensity(QImage &image, const QSize &logicalSize) {
-  if (image.isNull() || logicalSize.isEmpty() ||
-      logicalSize.width() > image.width() ||
-      logicalSize.height() > image.height())
+void setPngCaptureDensity(QImage &image, double scale) {
+  if (image.isNull() || !std::isfinite(scale) || scale < 1.0)
     return;
-  const int dpmX = static_cast<int>(std::lround(
-      kDotsPerMeterAt1x * (double(image.width()) / double(logicalSize.width()))));
-  const int dpmY = static_cast<int>(std::lround(
-      kDotsPerMeterAt1x * (double(image.height()) / double(logicalSize.height()))));
-  if (dpmX > 0 && image.dotsPerMeterX() != dpmX)
-    image.setDotsPerMeterX(dpmX);
-  if (dpmY > 0 && image.dotsPerMeterY() != dpmY)
-    image.setDotsPerMeterY(dpmY);
+  // Rounding a crop or stitch to logical pixels can change either axis
+  // independently. The monitor has one scale for both.
+  const int dpm = static_cast<int>(std::lround(kDotsPerMeterAt1x * scale));
+  if (image.dotsPerMeterX() != dpm)
+    image.setDotsPerMeterX(dpm);
+  if (image.dotsPerMeterY() != dpm)
+    image.setDotsPerMeterY(dpm);
 }
 
 bool logicalScaleAllowed(const QSize &pixels, const QSize &logical) {
