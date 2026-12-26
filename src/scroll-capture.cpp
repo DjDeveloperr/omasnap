@@ -102,7 +102,7 @@ const char *eventName(stitch::ManualCapture::Event event) {
 QImage prepareStitchedCapture(const QImage &assembled, qreal scale) {
   QImage result = assembled.convertToFormat(QImage::Format_ARGB32);
   // Set density before the editor shares the buffer as an imported document.
-  setPngCaptureDensity(result, stitchedLogicalSize(result.size(), scale));
+  setPngCaptureDensity(result, scale);
   return result;
 }
 

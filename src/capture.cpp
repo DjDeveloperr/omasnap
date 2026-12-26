@@ -1581,7 +1581,7 @@ bool captureMonitorPixels(const MonitorInfo &monitor, CaptureData &capture,
   startupTimingMark("output pixels available");
 
   capture.previewSize = geometry.size();
-  setPngCaptureDensity(capture.source, capture.previewSize);
+  setPngCaptureDensity(capture.source, monitor.scale);
 
   if (includeWindows) {
     if (!clients.waitForFinished(10000)) {
@@ -1618,7 +1618,7 @@ void applyCaptureMetadata(QImage &image, const CaptureData &capture) {
         image.dotsPerMeterY() != capture.source.dotsPerMeterY())
       image.setDotsPerMeterY(capture.source.dotsPerMeterY());
   } else {
-    setPngCaptureDensity(image, logical);
+    setPngCaptureDensity(image, capture.monitor.scale);
   }
 }
 } // namespace
@@ -1962,8 +1962,8 @@ bool quickOutput(QImage image, QuickOutputMode mode, QString &error,
   OperationLog log;
   log.previewSize = logicalSize.isEmpty() ? image.size() : logicalSize;
   log.recentId = QUuid::createUuid().toString(QUuid::Id128);
+  // The monitor grab or rendered crop already carries its display density.
   setPngLogicalSize(image, log.previewSize);
-  setPngCaptureDensity(image, log.previewSize);
   QString recentError;
   if (!recordRecentSnap(image, log, image, recentError))
     qWarning().noquote() << recentError;

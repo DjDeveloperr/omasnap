@@ -2489,7 +2489,7 @@ bool runScrollScaleChecks(QString &error) {
     capture.source.fill(Qt::white);
     // Stitch offsets can leave a native row that is not a whole logical
     // pixel. Reopening and saving must retain that row without resampling.
-    for (const QSize extra : {QSize(0, 0), QSize(0, 1), QSize(1, 1)}) {
+    for (const QSize extra : {QSize(0, 0), QSize(0, 1), QSize(1, 0), QSize(1, 1)}) {
       QImage stitched((QSizeF(logicalSize) * scale).toSize() + extra,
                       QImage::Format_ARGB32_Premultiplied);
       stitched.fill(Qt::white);
@@ -2522,10 +2522,11 @@ bool runScrollScaleChecks(QString &error) {
         return false;
       CaptureData fromPng;
       describeFileCapture(fromPng, QImage(exported), {});
-      if (scale == 2.0 && extra.isNull() &&
-          (fromPng.source.dotsPerMeterX() != 5669 ||
-           fromPng.source.dotsPerMeterY() != 5669)) {
-        error = QStringLiteral("Stitched 2x capture lost its 144 DPI print density");
+      const int expectedDensity = qRound(72.0 * scale / 0.0254);
+      if (fromPng.source.dotsPerMeterX() != expectedDensity ||
+          fromPng.source.dotsPerMeterY() != expectedDensity) {
+        error = QStringLiteral("Stitched %1x%2 capture lost its %3x print density")
+                    .arg(stitched.width()).arg(stitched.height()).arg(scale);
         return false;
       }
       CaptureEditor fromFile(fromPng, CaptureEditor::CaptureMode::File);
@@ -3198,7 +3199,7 @@ bool runPostCaptureChecks(QString &error, bool autosave) {
 }
 
 bool runQuickOutputChecks(QString &error) {
-  QImage image(32, 24, QImage::Format_ARGB32_Premultiplied);
+  QImage image(31, 24, QImage::Format_ARGB32_Premultiplied);
   image.fill(QColor(QStringLiteral("#345678")));
   QString outputError = QStringLiteral("unchanged");
   if (quickOutput({}, QuickOutputMode::Save, outputError) ||
@@ -3213,10 +3214,32 @@ bool runQuickOutputChecks(QString &error) {
     error = QStringLiteral("Could not create quick-output directory");
     return false;
   }
+  // Use the monitor path so a second density calculation from the rounded
+  // logical width (31 native pixels at 2x) would change the saved metadata.
+  const QString fixture = directory.filePath(QStringLiteral("monitor.dat"));
+  if (!image.save(fixture, "PNG")) {
+    error = QStringLiteral("Could not write quick-output monitor fixture");
+    return false;
+  }
+  MonitorInfo monitor;
+  monitor.geometry = {0, 0, 16, 12};
+  monitor.pixelSize = image.size();
+  monitor.scale = 2.0;
+  CaptureData capture;
+  const QByteArray previousCapture = qgetenv("OMASNAP_TEST_CAPTURE");
+  qputenv("OMASNAP_TEST_CAPTURE", fixture.toUtf8());
+  const bool captured = captureMonitorPixels(monitor, capture, false, error);
+  if (previousCapture.isNull())
+    qunsetenv("OMASNAP_TEST_CAPTURE");
+  else
+    qputenv("OMASNAP_TEST_CAPTURE", previousCapture);
+  if (!captured)
+    return false;
   const QByteArray previousDir = qgetenv("OMASNAP_SCREENSHOT_DIR");
   qputenv("OMASNAP_SCREENSHOT_DIR", directory.path().toUtf8());
   outputError.clear();
-  const bool saved = quickOutput(image, QuickOutputMode::Save, outputError, QSize(16, 12));
+  const bool saved = quickOutput(capture.source, QuickOutputMode::Save,
+                                 outputError, capture.previewSize);
   const QStringList files =
       QDir(directory.path()).entryList({QStringLiteral("*.png")}, QDir::Files);
   if (previousDir.isEmpty())
